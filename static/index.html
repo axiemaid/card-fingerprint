@@ -94,7 +94,9 @@ function renderDetail(){
   if(!d){el.innerHTML='<div class="empty">Not found</div>';return;}
   if(!d.success){el.innerHTML=`<div class="empty">Failed at step ${d.step||'?'}: ${d.error||'unknown'}</div>`;return;}
   const s=d.steps||{};
-  const a=s['1_align']||{},b=s['2_black']||{},c=s['3_angle']||{};
+  const a=s['1_align']||{},b=s['2_black']||{},c=s['3_angle']||{},m=s['4_morph']||{};
+  const hasMorph = !!m && m.aspect !== undefined;
+  const cropImg = data.find(x=>x.name===current)&&`/img/${current}-crop.png`;
   el.innerHTML=`
     <div class="angle-display">
       <div class="num">${(d.screen_angle||0).toFixed(1)}°</div>
@@ -135,6 +137,20 @@ function renderDetail(){
           </div>
         </div>
       </div>
+      <div class="step-card">
+        <div class="step-header">Step 4 — Kanji Morphology</div>
+        <div class="step-body">
+          ${hasMorph?`<img src="/img/${current}-crop.png"/>
+          <div class="info">
+            <span class="k">aspect:</span> ${m.aspect}<br>
+            <span class="k">density:</span> ${m.density}<br>
+            <span class="k">stroke:</span> ${m.stroke_width}px<br>
+            <span class="k">ink mean:</span> ${m.ink_mean}<br>
+            <span class="k">ink CV:</span> ${m.ink_cv}<br>
+            <span class="k">Hu[0-3]:</span> ${(m.hu_moments||[]).slice(0,4).map(h=>h.toFixed(2)).join(', ')}
+          </div>`:'<div class="info">No kanji detected in crop region</div>'}
+        </div>
+      </div>
     </div>`;
 }
 function renderCompare(){
@@ -144,16 +160,18 @@ function renderCompare(){
     el.innerHTML='<div class="empty">Process 2+ images to compare</div>';return;
   }
   const angles=compareData.angles||{};
+  const morphs=compareData.morphs||{};
   const pairs=compareData.pairs||[];
+  const hasMorph=pairs.some(p=>p.ncc!==null&&p.ncc!==undefined);
   el.innerHTML=`
     <table class="compare-table">
-      <thead><tr><th>Image</th><th>Angle</th></tr></thead>
-      <tbody>${Object.entries(angles).sort().map(([n,a])=>`<tr><td>${n}</td><td>${a.toFixed(1)}°</td></tr>`).join('')}</tbody>
+      <thead><tr><th>Image</th><th>Screen Angle</th>${hasMorph?'<th>Stroke</th><th>Density</th>':''}</tr></thead>
+      <tbody>${Object.entries(angles).sort().map(([n,a])=>{const m=morphs[n];return `<tr><td>${n}</td><td>${a.toFixed(1)}°</td>${hasMorph?`<td>${m?m.stroke_width+'px':'-'}</td><td>${m?m.density:'-'}</td>`:''}</tr>`}).join('')}</tbody>
     </table>
-    <h3 style="margin:20px 0 8px">Pairwise Distances</h3>
+    <h3 style="margin:20px 0 8px">Pairwise Comparisons</h3>
     <table class="compare-table">
-      <thead><tr><th>Image A</th><th>Image B</th><th>Angle A</th><th>Angle B</th><th>Distance</th></tr></thead>
-      <tbody>${pairs.map(p=>`<tr><td>${p.a}</td><td>${p.b}</td><td>${p.angle_a.toFixed(1)}°</td><td>${p.angle_b.toFixed(1)}°</td><td>${p.distance.toFixed(1)}°</td></tr>`).join('')}</tbody>
+      <thead><tr><th>Image A</th><th>Image B</th><th>Angle Dist</th>${hasMorph?'<th>NCC</th><th>Hu Dist</th><th>Stroke Δ</th>':''}</tr></thead>
+      <tbody>${pairs.map(p=>`<tr><td>${p.a}</td><td>${p.b}</td>${p.distance!==null?`<td>${p.distance.toFixed(1)}°</td>`:'<td>-</td>'}${hasMorph?`${p.ncc!==null?`<td>${p.ncc.toFixed(3)}</td>`:'<td>-</td>'}${p.hu_distance!==null?`<td>${p.hu_distance.toFixed(3)}</td>`:'<td>-</td>'}${p.stroke_diff!==null?`<td>${p.stroke_diff.toFixed(1)}</td>`:'<td>-</td>'}`:''}</tr>`).join('')}</tbody>
     </table>`;
 }
 async function processAll(){

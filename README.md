@@ -23,11 +23,17 @@ Raw photo
   │   Contrast stretch to 0-255
   │   Output: black.png
   │
-  └─ Step 3: Screen Angle (FFT)
-      Apply Hann window → FFT → find dominant halftone frequency peak
-      Angle = atan2(fy, fx) mod 90° (halftone rosettes have 90° symmetry)
-      45° artifact filter: if top peak is ~45°, check for competing non-45° peak
-      Output: angle (°), period (px), SNR, fft.png (visualization)
+  ├─ Step 3: Screen Angle (FFT)
+  │   Apply Hann window → FFT → find dominant halftone frequency peak
+  │   Angle = atan2(fy, fx) mod 90° (halftone rosettes have 90° symmetry)
+  │   45° artifact filter: if top peak is ~45°, check for competing non-45° peak
+  │   Output: angle (°), period (px), SNR, fft.png (visualization)
+  │
+  └─ Step 4: Kanji Morphology
+      Crop kanji region from aligned image → extract print-level features
+      Hu moments (shape), stroke width (plate geometry), ink density, aspect ratio
+      NCC with rotational refinement for pairwise comparison
+      Output: crop.png, morph features in result.json
 ```
 
 ## Dashboard
@@ -59,8 +65,9 @@ python3 pipeline.py --compare
 | `<name>-aligned.png` | Step 1: aligned 1200×1200 image |
 | `<name>-black.png` | Step 2: black ink density (grayscale) |
 | `<name>-fft.png` | Step 3: FFT magnitude spectrum with peak marked |
-| `<name>-result.json` | Full result: angle, period, SNR, per-step details |
-| `comparison.json` | All pairwise angular distances |
+| `<name>-crop.png` | Step 4: kanji crop (360×360) for NCC comparison |
+| `<name>-result.json` | Full result: angle, period, SNR, morphology, per-step details |
+| `comparison.json` | All pairwise: angular distance, NCC, Hu distance, stroke diff |
 
 ## Results
 
@@ -82,13 +89,14 @@ Tested on 6 photos of 2 physical cards (same artwork, different print runs):
 
 ## Standalone Components
 
-This pipeline bundles three standalone tools, each with its own repo and web demo:
+This pipeline bundles four standalone tools, each with its own repo and web demo:
 
 | Component | Repo | What it does |
 |---|---|---|
 | Kanji Align | [axiemaid/kanji-align](https://github.com/axiemaid/kanji-align) | Find kanji 郎 → align to canonical frame |
 | Black Channel | [axiemaid/black-channel](https://github.com/axiemaid/black-channel) | Extract black ink channel via LAB inversion |
 | Screen Angle | [axiemaid/screen-angle](https://github.com/axiemaid/screen-angle) | FFT-based halftone screen angle detection |
+| Kanji Morph | [axiemaid/kanji-morph](https://github.com/axiemaid/kanji-morph) | Print-level morphology: Hu moments, NCC, stroke stats |
 
 Each can be used independently. This project combines them into one automated pipeline.
 
