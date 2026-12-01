@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Card Fingerprint</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:-apple-system,sans-serif;background:#0d1117;color:#c9d1d9;height:100vh;display:flex}
+.sidebar{width:260px;min-width:260px;background:#161b22;border-right:1px solid #30363d;display:flex;flex-direction:column}
+.sidebar-header{padding:16px;border-bottom:1px solid #30363d}
+.sidebar-header h1{font-size:15px;color:#58a6ff}
+.sidebar-header p{font-size:11px;color:#8b949e;margin-top:4px}
+.sidebar-actions{padding:12px 16px;border-bottom:1px solid #30363d;display:flex;gap:8px}
+.btn{padding:6px 14px;border:none;border-radius:6px;font-size:13px;cursor:pointer}
+.btn-p{background:#238636;color:#fff}.btn-p:hover{background:#2ea043}
+.btn-s{background:#21262d;color:#c9d1d9;border:1px solid #30363d}.btn-s:hover{background:#30363d}
+.file-list{flex:1;overflow-y:auto;padding:8px}
+.file-item{padding:8px 12px;border-radius:6px;cursor:pointer;margin-bottom:4px;font-size:13px}
+.file-item:hover{background:#21262d}
+.file-item.active{background:#1f6feb;color:#fff}
+.file-item .angle{font-size:11px;color:#8b949e;margin-top:2px}
+.file-item.active .angle{color:#b6d4ff}
+.main{flex:1;display:flex;flex-direction:column;overflow:hidden}
+.main-header{padding:16px 24px;border-bottom:1px solid #30363d;display:flex;justify-content:space-between;align-items:center}
+.main-header h2{font-size:18px}
+.content{flex:1;overflow-y:auto;padding:24px}
+.drop-zone{border:2px dashed #30363d;border-radius:8px;padding:20px;text-align:center;color:#8b949e;margin-bottom:20px;font-size:13px}
+.drop-zone.over{border-color:#58a6ff;background:rgba(88,166,255,.05)}
+.pipeline{display:flex;gap:16px;flex-wrap:wrap}
+.step-card{background:#161b22;border:1px solid #30363d;border-radius:8px;overflow:hidden;flex:1;min-width:280px;max-width:400px}
+.step-card .step-header{padding:10px 14px;border-bottom:1px solid #30363d;font-size:12px;color:#8b949e;text-transform:uppercase;letter-spacing:.5px}
+.step-card .step-body{padding:12px}
+.step-card img{width:100%;display:block;border-radius:4px;margin-bottom:8px}
+.step-card .info{font-family:monospace;font-size:12px;color:#c9d1d9;line-height:1.6}
+.step-card .info .k{color:#8b949e}
+.angle-display{background:#161b22;border:1px solid #30363d;border-radius:8px;padding:20px;margin-bottom:20px;text-align:center}
+.angle-display .num{font-size:48px;font-weight:700;color:#58a6ff}
+.angle-display .lbl{font-size:12px;color:#8b949e;text-transform:uppercase;margin-top:4px}
+.compare-table{width:100%;border-collapse:collapse;font-size:13px;margin-top:16px}
+.compare-table th,.compare-table td{padding:8px 12px;text-align:left;border-bottom:1px solid #30363d}
+.compare-table th{color:#8b949e;font-size:11px;text-transform:uppercase}
+.empty{color:#8b949e;text-align:center;padding:60px 20px}
+</style>
+</head>
+<body>
+<div class="sidebar">
+  <div class="sidebar-header">
+    <h1>🔷 Card Fingerprint</h1>
+    <p>Photo → angle in one step</p>
+  </div>
+  <div class="sidebar-actions">
+    <button class="btn btn-p" onclick="processAll()">Process All</button>
+    <button class="btn btn-s" onclick="load()">Refresh</button>
+  </div>
+  <div class="file-list" id="fileList"></div>
+</div>
+<div class="main">
+  <div class="main-header">
+    <h2 id="title">Dashboard</h2>
+    <div>
+      <button class="btn btn-s" onclick="showDetail()">Detail</button>
+      <button class="btn btn-s" onclick="showCompare()">Compare</button>
+    </div>
+  </div>
+  <div class="content" id="content"></div>
+</div>
+<script>
+let data=[],compareData=null,current=null,view='detail';
+async function load(){
+  try{
+    const r=await fetch('/api/results');data=await r.json();
+    const c=await fetch('/api/compare');compareData=await c.json();
+  }catch(e){}
+  renderList();
+  if(view==='compare')renderCompare();else renderDetail();
+}
+function renderList(){
+  const el=document.getElementById('fileList');
+  el.innerHTML=data.map(d=>`
+    <div class="file-item ${current===d.name?'active':''}" onclick="select('${d.name}')">
+      <div>${d.name}</div>
+      <div class="angle">${d.success?d.screen_angle?.toFixed(1)+'°':d.error||'failed'}</div>
+    </div>`).join('');
+}
+function select(n){current=n;view='detail';renderList();renderDetail();}
+function showDetail(){if(!current&&data.length)current=data[0].name;view='detail';renderList();renderDetail();}
+function showCompare(){view='compare';renderList();renderCompare();}
+function renderDetail(){
+  document.getElementById('title').textContent=current||'Detail';
+  const el=document.getElementById('content');
+  if(!current){el.innerHTML='<div class="empty">Drop card photos in inbox, then Process All</div>';return;}
+  const d=data.find(x=>x.name===current);
+  if(!d){el.innerHTML='<div class="empty">Not found</div>';return;}
+  if(!d.success){el.innerHTML=`<div class="empty">Failed at step ${d.step||'?'}: ${d.error||'unknown'}</div>`;return;}
+  const s=d.steps||{};
+  const a=s['1_align']||{},b=s['2_black']||{},c=s['3_angle']||{};
+  el.innerHTML=`
+    <div class="angle-display">
+      <div class="num">${(d.screen_angle||0).toFixed(1)}°</div>
+      <div class="lbl">Screen Angle</div>
+    </div>
+    <div class="pipeline">
+      <div class="step-card">
+        <div class="step-header">Step 1 — Kanji Align</div>
+        <div class="step-body">
+          <img src="/img/${current}-aligned.png"/>
+          <div class="info">
+            <span class="k">confidence:</span> ${(a.confidence||0).toFixed(3)}<br>
+            <span class="k">rotation:</span> ${a.angle||0}°<br>
+            <span class="k">scale:</span> ${a.scale||'?'}x<br>
+            <span class="k">bbox:</span> ${a.bbox?a.bbox.join(', '):'?'}
+          </div>
+        </div>
+      </div>
+      <div class="step-card">
+        <div class="step-header">Step 2 — Black Channel</div>
+        <div class="step-body">
+          <img src="/img/${current}-black.png"/>
+          <div class="info">
+            <span class="k">method:</span> LAB inversion<br>
+            <span class="k">mean:</span> ${b.mean||'?'}<br>
+            <span class="k">std:</span> ${b.std||'?'}
+          </div>
+        </div>
+      </div>
+      <div class="step-card">
+        <div class="step-header">Step 3 — Screen Angle (FFT)</div>
+        <div class="step-body">
+          <img src="/img/${current}-fft.png"/>
+          <div class="info">
+            <span class="k">angle:</span> ${(c.angle||0).toFixed(1)}°<br>
+            <span class="k">period:</span> ${(c.period||0).toFixed(1)}px<br>
+            <span class="k">SNR:</span> ${(c.snr||0).toFixed(1)}
+          </div>
+        </div>
+      </div>
+    </div>`;
+}
+function renderCompare(){
+  document.getElementById('title').textContent='Comparison';
+  const el=document.getElementById('content');
+  if(!compareData||!compareData.pairs||!compareData.pairs.length){
+    el.innerHTML='<div class="empty">Process 2+ images to compare</div>';return;
+  }
+  const angles=compareData.angles||{};
+  const pairs=compareData.pairs||[];
+  el.innerHTML=`
+    <table class="compare-table">
+      <thead><tr><th>Image</th><th>Angle</th></tr></thead>
+      <tbody>${Object.entries(angles).sort().map(([n,a])=>`<tr><td>${n}</td><td>${a.toFixed(1)}°</td></tr>`).join('')}</tbody>
+    </table>
+    <h3 style="margin:20px 0 8px">Pairwise Distances</h3>
+    <table class="compare-table">
+      <thead><tr><th>Image A</th><th>Image B</th><th>Angle A</th><th>Angle B</th><th>Distance</th></tr></thead>
+      <tbody>${pairs.map(p=>`<tr><td>${p.a}</td><td>${p.b}</td><td>${p.angle_a.toFixed(1)}°</td><td>${p.angle_b.toFixed(1)}°</td><td>${p.distance.toFixed(1)}°</td></tr>`).join('')}</tbody>
+    </table>`;
+}
+async function processAll(){
+  try{
+    const r=await fetch('/api/process-all',{method:'POST'});
+    await r.json();await load();
+    if(view==='compare')renderCompare();
+  }catch(e){alert('Failed: '+e);}
+}
+document.body.addEventListener('dragover',e=>e.preventDefault());
+document.body.addEventListener('drop',async e=>{
+  e.preventDefault();
+  if(!e.dataTransfer.files.length)return;
+  const fd=new FormData();
+  for(const f of e.dataTransfer.files)fd.append('images',f);
+  try{await fetch('/api/upload',{method:'POST',body:fd});await processAll();}catch(e){}
+});
+load();
+</script>
+</body>
+</html>
